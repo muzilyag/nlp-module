@@ -22,13 +22,13 @@
 Требуется установленный **Docker** и **Docker Compose**.
 
 1. Создайте файл переменных окружения из шаблона и задайте в нём `POSTGRES_PASSWORD` и случайный `JWT_SECRET` (от 16 символов):
-bash
+```bash
 cp .env.example .env
-
+```
 2. Запустите сервисы:
-bash
+```bash
 docker compose up -d --build
-
+```
 3. Откройте в браузере:
    - Веб-интерфейс: http://localhost:5173
    - Swagger API: http://localhost:8000/docs
@@ -41,28 +41,32 @@ docker compose up -d --build
 
 Поместите таблицы `.xlsx`/`.xls`/`.csv` в `raw_data/embedder/` (кластеры) и `raw_data/generator/` (объявления), затем выполните:
 
-bash
 # Дообучение эмбеддера rubert-tiny2
+```bash
 docker compose run --rm backend python -m app.train_embedder
-
+```
 # Дообучение генератора RuGPT-3
+```bash
 docker compose run --rm backend python -m app.train_generator
-
+```
 # Экспорт графиков метрик и Loss в models_artifacts/plots/
+```bash
 docker compose run --rm backend python -m app.export_training_plots
-
+```
 # Подхват новых весов бэкендом
+```bash
 docker compose restart backend
-
+```
 
 Если локальные веса в `models_artifacts/` отсутствуют, система автоматически использует предобученные базовые модели.
 
 ## Структура проекта
 
-text
+```text
 ├── backend/            # FastAPI, NLP-пайплайн, скрипты обучения и экспорта графиков
 ├── frontend/           # Vue 3 SPA + Nginx-прокси
 ├── models_artifacts/   # Графики обучения и локальные веса моделей
 ├── raw_data/           # Датасеты для обучения (embedder/, generator/) и тестовые файлы (samples/)
 ├── docker-compose.yml
 └── .env.example
+```
