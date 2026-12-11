@@ -1,0 +1,63 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: directaudit-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-directaudit}
+      POSTGRES_USER: ${POSTGRES_USER:-directaudit}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-directaudit} -d ${POSTGRES_DB:-directaudit}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: directaudit-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-directaudit}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-directaudit}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_TTL_SECONDS: ${JWT_TTL_SECONDS:-86400}
+      SEED_DEMO_USERS: ${SEED_DEMO_USERS:-false}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      CLUSTER_THRESHOLD: ${CLUSTER_THRESHOLD:-0.75}
+      ARTIFACTS_DIR: ${ARTIFACTS_DIR:-/app/models_artifacts}
+      HF_HOME: /app/.cache/huggingface
+      FINETUNED_MODEL_DIR: ${FINETUNED_MODEL_DIR:-/app/models_artifacts/rubert-tiny2-finetuned}
+      FINETUNED_GEN_DIR: ${FINETUNED_GEN_DIR:-/app/models_artifacts/rugpt3-ads-finetuned}
+      NLI_MODEL_PATH: ${NLI_MODEL_PATH:-cointegrated/rubert-base-cased-nli-threeway}
+      SPELLCHECK_MODEL_PATH: ${SPELLCHECK_MODEL_PATH:-ai-forever/sage-fredt5-distilled-95m}
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - hf_cache:/app/.cache/huggingface
+      - ./raw_data:/app/raw_data:ro
+      - ./models_artifacts:/app/models_artifacts
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api/v1}
+    container_name: directaudit-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:80"
+
+volumes:
+  pg_data:
+  hf_cache:
