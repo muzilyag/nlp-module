@@ -27,6 +27,46 @@ export function onUnauthorized(handler: () => void): void {
   unauthorizedHandler = handler
 }
 
+interface FastApiValidationItem {
+  type?: string
+  loc?: Array<string | number>
+  msg?: string
+  ctx?: {
+    min_length?: number
+  }
+}
+
+function formatApiError(detail: unknown, status: number): string {
+  if (typeof detail === 'string' && detail.trim()) {
+    return detail
+  }
+  if (Array.isArray(detail) && detail.length > 0) {
+    const first = detail[0] as FastApiValidationItem
+    const field = String(first.loc?.[first.loc.length - 1] ?? '')
+
+    if (field === 'password') {
+      const min = first.ctx?.min_length ?? 4
+      return first.type === 'string_too_short'
+        ? `Пароль слишком короткий (минимум ${min} симв.)`
+        : 'Некорректный пароль'
+    }
+    if (field === 'login') {
+      if (first.type === 'string_pattern_mismatch') {
+        return 'Логин: от 3 до 32 символов (латиница, цифры, _ . -)'
+      }
+      const min = first.ctx?.min_length ?? 2
+      return `Логин слишком короткий (минимум ${min} симв.)`
+    }
+    if (field === 'title') {
+      return 'Название должно содержать от 1 до 160 символов'
+    }
+    if (first.msg) {
+      return first.msg
+    }
+  }
+  return `HTTP ${status}`
+}
+
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers)
   if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
@@ -48,8 +88,8 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   }
 
   if (!res.ok) {
-    const err = (await res.json().catch(() => ({ detail: 'Ошибка сервера' }))) as { detail?: string }
-    throw new Error(err.detail || `HTTP ${res.status}`)
+    const err = (await res.json().catch(() => ({ detail: 'Ошибка сервера' }))) as { detail?: unknown }
+    throw new Error(formatApiError(err.detail, res.status))
   }
   return res.json() as Promise<T>
 }
